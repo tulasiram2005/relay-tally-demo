@@ -1,4 +1,4 @@
-const name = "relay-v3",
+const name = "relay-v4",
   files = [
     "./",
     "index.html",

@@ -94,9 +94,9 @@ function render() {
     );
   $("#summary").textContent =
     all.length +
-    " transfers · " +
+    (all.length === 1 ? " transfer · " : " transfers · ") +
     all.filter((x) => ["Review", "Mismatch"].includes(x.status)).length +
-    " need review · " +
+    " for review · " +
     all.filter((x) => x.status === "Waiting").length +
     " waiting";
   const c = visible.find((x) => x.ref === chosen) || visible[0];
