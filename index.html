@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#142f32" />
+    <title>Relay Tally · Handoffs</title>
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="icon" href="./192.png" />
+    <link rel="apple-touch-icon" href="./192.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong
+          ><svg viewBox="0 0 36 36" width="34" aria-hidden="true">
+            <path
+              fill="#cafa72"
+              d="M2 10 17 2l16 8-16 8zm0 4 13 7v14L2 28zm17 7 14-7v14l-14 7z"
+            /></svg
+          >Relay Tally</strong
+        ><span id="network"></span
+        ><button id="exchange">Files &amp; sync</button>
+      </nav>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <small>Carton reconciliation</small>
+          <h1>Handoff desk</h1>
+        </div>
+        <div class="buttons">
+          <button id="add">Single count</button
+          ><button class="primary" id="begin">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path
+                d="M1 1h5v5H1zM12 1h5v5h-5zM1 12h5v5H1zM10 10h3v3h4v4M10 16h3M16 9v2"
+              />
+            </svg>
+            Blind handoff
+          </button>
+        </div>
+      </div>
+      <div class="mode">
+        <select id="mode" aria-label="Workspace">
+          <option value="demo">Sample workspace</option>
+          <option value="pilot">Pilot workspace</option></select
+        ><span id="hint"></span><button id="restore">Reset sample</button>
+      </div>
+      <p role="status" id="notice"></p>
+      <div class="layout">
+        <section class="queue" aria-label="Handoff queue">
+          <div class="summary" id="summary"></div>
+          <div class="tools">
+            <input
+              id="search"
+              type="search"
+              placeholder="Find reference or site"
+              aria-label="Find reference or site"
+            /><select id="filter" aria-label="Filter handoffs">
+              <option value="">All states</option>
+              <option>Mismatch</option>
+              <option>Review</option>
+              <option>Waiting</option>
+              <option>Matched</option>
+              <option>Resolved</option>
+            </select>
+          </div>
+          <div id="list"></div>
+        </section>
+        <section
+          id="detail"
+          tabindex="-1"
+          aria-label="Selected handoff"
+        ></section>
+      </div>
+      <footer>
+        Identities are unverified. Counts are self-reported. Times use this
+        device’s time zone.
+        <span id="cache"></span>
+      </footer>
+    </main>
+    <dialog id="entry">
+      <form id="report">
+        <button type="button" class="close" aria-label="Close">×</button
+        ><small id="where"></small>
+        <h2>Record a count</h2>
+        <p>
+          Count independently. Both parties must use the same transfer reference
+          and site.
+        </p>
+        <label
+          >Transfer reference<input
+            name="ref"
+            required
+            minlength="2"
+            maxlength="32"
+            pattern="[a-zA-Z0-9\-]+"
+            placeholder="RT-1042"
+        /></label>
+        <label
+          >Handoff site<input
+            name="site"
+            required
+            maxlength="48"
+            placeholder="Chennai · Gate 2"
+        /></label>
+        <label
+          >Your name or alias<input name="actor" required maxlength="48"
+        /></label>
+        <label
+          >What did you count?<select name="role">
+            <option value="sent">Cartons sent</option>
+            <option value="received">Cartons received</option>
+          </select></label
+        >
+        <label
+          >Cartons<input
+            name="count"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            max="99999"
+            required
+        /></label>
+        <p>Check before saving. Reports cannot be overwritten.</p>
+        <button class="primary">Save on device</button><output></output>
+      </form>
+    </dialog>
+    <dialog id="transfer">
+      <button class="close" aria-label="Close">×</button
+      ><small>Pilot workspace</small>
+      <h2>Files &amp; sync</h2>
+      <p>
+        Files contain the whole pilot ledger. Share only with trusted
+        participants. Imports merge without replacing reports.
+      </p>
+      <button id="export">Export JSON</button>
+      <button id="import">Import JSON</button
+      ><input hidden type="file" id="file" accept=".json,application/json" />
+      <section id="remote">
+        <hr />
+        <h3>Sync with dispatch</h3>
+        <p>
+          Send and receive all pilot reports on this server. Repeat after
+          reconnecting. Use one pilot per browser profile.
+        </p>
+        <label
+          >Shared pilot key<input
+            id="key"
+            type="password"
+            autocomplete="off" /></label
+        ><button id="sync" class="primary">Sync now</button>
+      </section>
+      <output></output>
+    </dialog>
+    <dialog id="blind">
+      <button class="close" aria-label="Close">×</button
+      ><button id="back">All exchanges</button>
+      <div id="steps"></div>
+      <output role="status"></output>
+    </dialog>
+    <dialog id="resolve">
+      <button class="close" aria-label="Close">×</button
+      ><small>Exception history</small>
+      <h2>Record a recount</h2>
+      <p>
+        Record the agreed result only after checking together. Original reports
+        stay visible. New evidence reopens review.
+      </p>
+      <form>
+        <label>Recorded by<input name="actor" maxlength="48" required /></label
+        ><label
+          >Agreed cartons<input
+            name="count"
+            type="number"
+            min="0"
+            max="99999"
+            required /></label
+        ><label
+          >What happened?<textarea
+            name="note"
+            maxlength="180"
+            required
+          ></textarea></label
+        ><button class="primary">Save agreed recount</button><output></output>
+      </form>
+    </dialog>
+  </body>
+</html>
