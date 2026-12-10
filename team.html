@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#142f32" />
+    <title>Signed workspace · Relay Tally</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="icon" href="./192.png" />
+    <script type="module" src="./team.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav><strong>Relay Tally</strong><a href="./">Handoff desk</a></nav>
+    </header>
+    <main class="team">
+      <div class="heading">
+        <div>
+          <small>Device enrollment</small>
+          <h1>Signed workspace</h1>
+        </div>
+        <button id="sync" hidden>Sync now</button>
+      </div>
+      <p id="msg" role="status">Loading device identity…</p>
+      <section id="setup" class="sheet">
+        <h2>Connect this device</h2>
+        <p>
+          Create a workspace as its owner, or send your enrollment key to an
+          owner you know. Confirm the key with them in person or by a trusted
+          call.
+        </p>
+        <label
+          >Your public enrollment key<textarea readonly id="pub"></textarea>
+        </label>
+        <form id="create">
+          <label>Your name<input name="name" required maxlength="48" /></label
+          ><button class="primary">Create workspace</button>
+        </form>
+        <hr />
+        <form id="join">
+          <label
+            >Existing workspace ID<input
+              name="room"
+              required
+              pattern="[a-f0-9]{64}" /></label
+          ><button>Join approved workspace</button>
+        </form>
+      </section>
+      <div id="desk" hidden>
+        <div class="team-grid">
+          <section class="sheet">
+            <h2>Sign a report</h2>
+            <p id="identity"></p>
+            <form id="count">
+              <label
+                >Transfer reference<input
+                  required
+                  name="ref"
+                  minlength="2"
+                  maxlength="32" /></label
+              ><label>Site<input required name="site" maxlength="48" /></label
+              ><label
+                >Observation<select name="role">
+                  <option value="sent">Cartons sent</option>
+                  <option value="received">Cartons received</option>
+                  <option value="recount">Agreed recount</option>
+                </select></label
+              ><label
+                >Cartons<input
+                  type="number"
+                  name="count"
+                  required
+                  min="0"
+                  max="99999"
+                  inputmode="numeric" /></label
+              ><label id="reason" hidden
+                >Recount explanation<textarea
+                  name="note"
+                  maxlength="180"
+                ></textarea></label
+              ><button class="primary">Sign and save</button>
+            </form>
+          </section>
+          <section class="sheet">
+            <div class="line">
+              <h2>Team ledger</h2>
+              <button id="backup">Export</button>
+            </div>
+            <p id="summary"></p>
+            <div id="items"></div>
+          </section>
+        </div>
+        <details class="sheet">
+          <summary>Workspace &amp; devices</summary>
+          <label>Workspace ID<input readonly id="room" /></label>
+          <div id="members"></div>
+          <form id="approve" hidden>
+            <label
+              >Member name<input required maxlength="48" name="name" /></label
+            ><label
+              >Confirmed public enrollment key<textarea
+                required
+                name="key"
+              ></textarea></label
+            ><button>Approve device</button>
+          </form>
+          <button id="leave">Disconnect workspace</button>
+        </details>
+      </div>
+    </main>
+  </body>
+</html>

@@ -362,6 +362,7 @@ if ("serviceWorker" in navigator)
     .catch(() => ($("#cache").textContent = "Offline cache unavailable."));
 
 if (location.hostname.endsWith(".github.io")) {
+  $("#signed-link").href = "https://relay-tally.tb7808.workers.dev/team.html";
   $("#remote").hidden = true;
   $("#transfer h2").textContent = "Exchange pilot files";
   document
@@ -423,3 +424,9 @@ $("#restore").onclick = () => {
     reset();
   }
 };
+
+if (location.hostname.endsWith(".workers.dev")) {
+  $("#remote").hidden = true;
+  $("#exchange").textContent = "Exchange files";
+  $("#transfer h2").textContent = "Exchange pilot files";
+}

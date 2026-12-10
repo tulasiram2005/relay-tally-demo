@@ -540,3 +540,68 @@ output {
   padding: 0 4px;
   min-height: 32px;
 }
+.team-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) 1.5fr;
+  gap: 20px;
+}
+.sheet {
+  padding: 24px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid #ccd6ce;
+  margin: 16px 0;
+}
+.team .sheet h2 {
+  margin: 0;
+}
+.team #setup {
+  max-width: 640px;
+}
+.team [hidden] {
+  display: none !important;
+}
+.team #msg {
+  padding: 12px 0;
+}
+.team .case {
+  border-top: 1px solid #dbe3dc;
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.team .case p {
+  margin: 6px 0;
+}
+.team details form {
+  max-width: 520px;
+}
+.team-link,
+nav a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+.team-link {
+  align-self: center;
+  font-weight: 600;
+}
+.buttons {
+  flex-wrap: wrap;
+}
+.team textarea[readonly],
+#room {
+  font: 13px monospace;
+}
+.team details summary {
+  font-weight: 650;
+}
+@media (max-width: 720px) {
+  .team-grid {
+    display: block;
+  }
+  .team .sheet {
+    padding: 16px;
+  }
+  .team h1 {
+    font-size: 31px;
+  }
+}

@@ -1,8 +1,11 @@
-const name = "relay-v4",
+const name = "relay-v5",
   files = [
     "./",
     "index.html",
     "app.js",
+    "team.html",
+    "team.js",
+    "identity.js",
     "core.js",
     "blind.js",
     "seal.js",
