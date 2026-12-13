@@ -605,3 +605,32 @@ nav a {
     font-size: 31px;
   }
 }
+.team .sheet {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team #ticket {
+  max-width: 320px;
+  margin: 16px auto;
+}
+.team #ticket svg {
+  width: 100%;
+  height: auto;
+}
+.team .sheet button {
+  margin: 4px 6px 4px 0;
+}
+.team #admin,
+.team #approve {
+  border-top: 1px solid #ccd6ce;
+  margin: 18px 0;
+  padding-top: 12px;
+}
+.team #code,
+.team #request {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.team #restore input {
+  width: 100%;
+}

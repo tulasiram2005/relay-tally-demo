@@ -68,3 +68,30 @@ export async function requestFor(device, room, action) {
     signature: await sign(device, "request", data),
   };
 }
+
+// This separate, offline credential can rotate ownership but cannot sign as the old device.
+export async function recoveryKit(room) {
+  const pair = await crypto.subtle.generateKey(algorithm, true, [
+    "sign",
+    "verify",
+  ]);
+  return {
+    room,
+    key: hex(await crypto.subtle.exportKey("raw", pair.publicKey)),
+    secret: hex(await crypto.subtle.exportKey("pkcs8", pair.privateKey)),
+  };
+}
+export async function restoreAction(kit, device) {
+  const privateKey = await crypto.subtle.importKey(
+    "pkcs8",
+    bytes(kit.secret),
+    algorithm,
+    false,
+    ["sign"],
+  );
+  const proof = await sign({ privateKey }, "restore", [kit.room, device.key]);
+  return { type: "restore", proof };
+}
+export async function digest(text) {
+  return hex(await crypto.subtle.digest("SHA-256", utf.encode(text)));
+}

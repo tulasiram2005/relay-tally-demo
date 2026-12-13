@@ -16,7 +16,7 @@
     <main class="team">
       <div class="heading">
         <div>
-          <small>Device enrollment</small>
+          <small>Relay Tally · Team</small>
           <h1>Signed workspace</h1>
         </div>
         <button id="sync" hidden>Sync now</button>
@@ -24,6 +24,15 @@
       <p id="msg" role="status">Loading device identity…</p>
       <section id="setup" class="sheet">
         <h2>Connect this device</h2>
+        <form id="claim" hidden>
+          <p>
+            Check that you know the owner. Compare the code with them before
+            joining.
+          </p>
+          <label>Your name<input required maxlength="48" name="name" /></label>
+          <button class="primary">Request access</button>
+        </form>
+        <p id="code"></p>
         <p>
           Create a workspace as its owner, or send your enrollment key to an
           owner you know. Confirm the key with them in person or by a trusted
@@ -32,6 +41,23 @@
         <label
           >Your public enrollment key<textarea readonly id="pub"></textarea>
         </label>
+        <details>
+          <summary>Recover a workspace</summary>
+          <form id="restore">
+            <p>
+              Use a fresh browser profile. This retires the old owner device and
+              consumes the recovery file.
+            </p>
+            <label
+              >Owner recovery file<input
+                name="file"
+                type="file"
+                accept=".json"
+                required
+            /></label>
+            <button>Restore ownership</button>
+          </form>
+        </details>
         <form id="create">
           <label>Your name<input name="name" required maxlength="48" /></label
           ><button class="primary">Create workspace</button>
@@ -51,6 +77,10 @@
           <section class="sheet">
             <h2>Sign a report</h2>
             <p id="identity"></p>
+            <p>
+              Enter your own count. Each side can submit once. Both counts
+              appear after the second report syncs.
+            </p>
             <form id="count">
               <label
                 >Transfer reference<input
@@ -63,7 +93,7 @@
                 >Observation<select name="role">
                   <option value="sent">Cartons sent</option>
                   <option value="received">Cartons received</option>
-                  <option value="recount">Agreed recount</option>
+                  <option value="recount">Propose recount</option>
                 </select></label
               ><label
                 >Cartons<input
@@ -87,14 +117,41 @@
               <button id="backup">Export</button>
             </div>
             <p id="summary"></p>
+            <div id="sealed"></div>
+            <div id="proposals"></div>
             <div id="items"></div>
+            <button id="more" hidden>Show more transfers</button>
           </section>
         </div>
         <details class="sheet">
           <summary>Workspace &amp; devices</summary>
           <label>Workspace ID<input readonly id="room" /></label>
           <div id="members"></div>
+          <section id="admin" hidden>
+            <h3>Connect a teammate</h3>
+            <p>
+              Have them scan the QR with their phone camera. Compare codes
+              before approving.
+            </p>
+            <button id="invite">Create 10-minute QR</button>
+            <div id="ticket" class="qr" hidden></div>
+            <div id="request"></div>
+            <h3>Owner recovery</h3>
+            <p id="protection"></p>
+            <p>
+              Keep the file in a private offline vault. Anyone with it can take
+              ownership. Replacing it invalidates the previous file.
+            </p>
+            <button id="kit">Save recovery file</button>
+            <h3>Ledger capacity</h3>
+            <p>
+              Export this ledger and start a new workspace. Keep the old ID to
+              return. Re-enroll teammates and save a new recovery file.
+            </p>
+            <button id="nextLedger">Export and start next ledger</button>
+          </section>
           <form id="approve" hidden>
+            <h3>Manual enrollment</h3>
             <label
               >Member name<input required maxlength="48" name="name" /></label
             ><label
