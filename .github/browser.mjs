@@ -27,6 +27,7 @@ async function run(engine) {
       assert.equal(root.status(), 200);
       assert.match(await root.text(), /Relay Tally/);
       await a.goto(url);
+      await wait(a, "#trust", "can read counts");
       await wait(a, "#msg", "Use two");
       await a.fill("#create input", "Dispatch");
       await a.click("#create button");
