@@ -1,6 +1,5 @@
-const name = "relay-v6",
+const name = "relay-v7",
   files = [
-    "./",
     "index.html",
     "app.js",
     "team.html",
@@ -36,6 +35,7 @@ self.addEventListener("activate", (e) =>
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   u.search = "";
+  if (u.href === self.registration.scope) u.pathname += "index.html";
   if (e.request.method === "GET" && urls.includes(u.href))
     e.respondWith(
       caches
