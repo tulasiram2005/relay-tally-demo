@@ -73,13 +73,16 @@
         </form>
       </section>
       <div id="desk" hidden>
+        <p id="adminNotice" role="alert"></p>
+        <p id="health"></p>
         <div class="team-grid">
           <section class="sheet">
             <h2>Sign a report</h2>
             <p id="identity"></p>
             <p>
-              Enter your own count. Each side can submit once. Both counts
-              appear after the second report syncs.
+              Enter your own count. Each side can submit once. Both devices must
+              sync again to reveal the counts. Keep this page open until both
+              counts appear.
             </p>
             <form id="count">
               <label
@@ -126,7 +129,33 @@
         <details class="sheet">
           <summary>Workspace &amp; devices</summary>
           <label>Workspace ID<input readonly id="room" /></label>
+          <div id="succession"></div>
           <div id="members"></div>
+          <h3>Protect pending reports</h3>
+          <p>
+            Save a copy off this device before going offline or closing the app.
+            To restore, choose the encrypted file and enter its passphrase. Both
+            devices still need to sync.
+          </p>
+          <form id="vault">
+            <label
+              >Backup passphrase<input
+                required
+                type="password"
+                autocomplete="off"
+                minlength="14"
+                name="password"
+                placeholder="At least 14 characters"
+            /></label>
+            <label
+              >File to restore (leave blank to save)<input
+                type="file"
+                name="file"
+                accept=".json" /></label
+            ><button>Save or restore encrypted queue</button>
+          </form>
+          <div id="past"></div>
+          <button id="history" hidden>Load archive</button>
           <section id="admin" hidden>
             <h3>Connect a teammate</h3>
             <p>
@@ -144,6 +173,11 @@
             </p>
             <button id="kit">Save recovery file</button>
             <h3>Ledger capacity</h3>
+            <p>
+              Completed transfers move to read-only history as the ledger fills.
+              Use unique references.
+            </p>
+            <button id="archive">Archive finished transfers</button>
             <p>
               Export this ledger and start a new workspace. Keep the old ID to
               return. Re-enroll teammates and save a new recovery file.

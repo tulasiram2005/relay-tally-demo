@@ -1,3 +1,15 @@
+import {
+  seal,
+  checkCommit,
+  checkOpening,
+  encryptQueue,
+  decryptQueue,
+  backoff,
+} from "./protocol.js";
+let failures = 0,
+  lastSync,
+  poll,
+  checks = 0;
 import { qr } from "./qr.js";
 import {
   createDevice,
@@ -75,20 +87,37 @@ async function boot() {
   else msg("Use two browser profiles or devices to try enrollment.");
 }
 async function call(id, action) {
-  const response = await fetch("/api/cloud", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(await requestFor(device, id, action)),
-    signal: AbortSignal.timeout(15000),
-    cache: "no-store",
-  });
-  if (response.status === 429) {
+  let response;
+  const payload = await requestFor(device, id, action);
+  try {
+    response = await fetch("/api/cloud", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+      cache: "no-store",
+    });
+  } catch {
+    response = null;
+  }
+  if (!response || response.status === 429 || response.status >= 500) {
+    const delay = backoff(failures++, response?.status === 429);
     clearTimeout(retry);
-    retry = setTimeout(() => {
-      if (room === id && navigator.onLine) run(sync);
-    }, 65000);
+    if (room === id)
+      retry = setTimeout(() => {
+        if (room === id && navigator.onLine) run(sync);
+      }, delay);
     throw Error(
-      "Sync limit reached. Retrying in 65 seconds while this page is open.",
+      (response?.status === 429
+        ? "Sync limit reached."
+        : navigator.onLine
+          ? "Service unavailable."
+          : "Offline. Important counts remain on this device.") +
+        (room === id
+          ? " Retry in " +
+            Math.ceil(delay / 1000) +
+            "s while online or tap Sync now."
+          : " Try again when connected."),
     );
   }
   if (!response.headers.get("content-type")?.includes("application/json"))
@@ -100,7 +129,39 @@ async function call(id, action) {
       { status: response.status },
     );
   if (next.claimed || next.accepted) return next;
-  for (const entry of [...next.entries, ...(next.proposals || [])]) {
+  if (next.history) {
+    for (const record of next.history)
+      await validate(
+        id,
+        record.entries,
+        record.decision ? [record.decision] : [],
+      );
+    return next;
+  }
+  for (const c of next.commits || []) await checkCommit(id, c);
+  await validate(
+    id,
+    [...next.entries, ...(next.proposals || [])],
+    next.decisions || [],
+  );
+  return next;
+}
+async function validate(id, entries, decisions) {
+  for (const entry of [...entries, ...decisions]) {
+    if (entry.commit)
+      await checkOpening(id, entry, await checkCommit(id, entry.commit));
+    if (entry.decision) {
+      const d = entry.decision;
+      if (
+        !(await verify(
+          d.key,
+          "decision",
+          [id, entry.signature, d.reason],
+          d.signature,
+        ))
+      )
+        throw Error("Invalid supervisor signature.");
+    }
     await verified(id, entry);
     for (const vote of entry.votes || []) {
       if (
@@ -114,7 +175,6 @@ async function call(id, action) {
         throw Error("Recount confirmation failed.");
     }
   }
-  return next;
 }
 async function snapshot(id) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -149,31 +209,86 @@ async function accept(id, next) {
 async function pending() {
   return (await get("queue-" + room)) || [];
 }
-async function sync() {
+async function sync(automatic = false) {
+  if (!automatic) checks = 0;
   if (!room) return;
   await navigator.locks.request("relay-team-" + room, async () => {
     let queue = await pending();
-    let failure,
-      batchSize = 10;
-    while (queue.length) {
-      const batch = queue.slice(0, batchSize);
-      try {
-        await call(room, { type: "publish", entries: batch, ack: true });
-        queue = queue.slice(batch.length);
-        await put("queue-" + room, queue);
-      } catch (error) {
-        if ([400, 403, 409, 413].includes(error.status) && batch.length > 1) {
-          batchSize = 1;
-          continue;
-        }
-        if (!error.status) throw error;
-        failure = error;
-        break;
-      }
+    for (const e of queue)
+      if (!e.commit && e.report.role !== "recount")
+        Object.assign(e, await seal(device, room, e));
+    if (queue.length) await put("queue-" + room, queue);
+    const staged = queue.filter((e) => e.commit && !e.staged);
+    for (let i = 0; i < staged.length; i += 10) {
+      const chunk = staged.slice(i, i + 10);
+      await call(room, {
+        type: "commit",
+        entries: chunk.map((e) => e.commit),
+        ack: true,
+      });
+      for (const e of chunk) e.staged = true;
+      await put("queue-" + room, queue);
     }
-    await accept(room, await snapshot(room));
-    if (failure) throw failure;
+    let next = await snapshot(room);
+    const ready = queue.filter((e) => {
+      if (e.report.role === "recount") return true;
+      const commits = next.commits || [];
+      const own = commits.some(
+        (c) => c.signature === e.commit.signature && c.key === e.key,
+      );
+      const other = commits.some(
+        (c) =>
+          c.key !== e.key &&
+          next.members.some((m) => m.key === c.key) &&
+          c.data.ref === e.report.ref &&
+          c.data.role !== e.report.role &&
+          c.data.site.toLowerCase() === e.report.site.toLowerCase(),
+      );
+      const legacy = next.entries.some(
+        (x) =>
+          !x.commit &&
+          x.key !== e.key &&
+          x.report.ref === e.report.ref &&
+          x.report.role !== e.report.role &&
+          x.report.role !== "recount" &&
+          x.report.site.toLowerCase() === e.report.site.toLowerCase(),
+      );
+      return own && (other || legacy);
+    });
+    const observed = new Set(
+      [...next.entries, ...(next.proposals || [])].map((e) => e.signature),
+    );
+    queue = queue.filter((e) => !observed.has(e.signature));
+    await put("queue-" + room, queue);
+    for (let i = 0; i < ready.length; i += 10) {
+      const chunk = ready.slice(i, i + 10);
+      await call(room, {
+        type: "publish",
+        entries: chunk.map((e) => ({ ...e, relay: e.key !== device.key })),
+        ack: true,
+      });
+      queue = queue.filter((e) => !chunk.includes(e));
+      await put("queue-" + room, queue);
+    }
+    if (ready.length) next = await snapshot(room);
+    lastSync = new Date().toLocaleTimeString();
+    await accept(room, next);
+    clearTimeout(poll);
+    if (
+      queue.some((e) => e.staged) ||
+      next.commits?.some((c) =>
+        next.entries.some((e) => e.report.ref === c.data.ref),
+      )
+    )
+      if (checks++ < 3)
+        poll = setTimeout(
+          () => {
+            if (navigator.onLine && !document.hidden) run(() => sync(true));
+          },
+          30000 + Math.random() * 5000,
+        );
   });
+  failures = 0;
   clearTimeout(retry);
   msg("Synced at " + new Date().toLocaleTimeString());
 }
@@ -195,6 +310,55 @@ async function render() {
     ? "Recovery is enabled."
     : "Save a file before losing access to this browser.";
   $("#request").replaceChildren();
+  $("#succession").replaceChildren();
+  const deputy = state.members.find((m) => m.key === state.deputy);
+  if (deputy) {
+    const d = $("#succession");
+    d.append(
+      node(
+        "p",
+        "Backup administrator · " +
+          deputy.name +
+          (state.takeOverAt
+            ? " · Ownership can transfer after " +
+              new Date(state.takeOverAt).toLocaleString()
+            : ""),
+      ),
+    );
+    if (owner || state.deputy === device.key) {
+      const b = node(
+        "button",
+        owner
+          ? "Cancel authority"
+          : state.takeOverAt
+            ? "Complete takeover"
+            : "Request ownership",
+      );
+      b.onclick = () =>
+        run(async () => {
+          if (
+            window.confirm(
+              owner
+                ? "Remove backup authority and cancel any pending request?"
+                : "Start or complete recovery? After 24 hours, completing it disables the old owner.",
+            )
+          )
+            await update({ type: owner ? "veto" : "succeed" });
+        });
+      d.append(b);
+    }
+  }
+  $("#adminNotice").textContent = state.takeOverAt
+    ? "Ownership transfer requested. Check Workspace & devices before " +
+      new Date(state.takeOverAt).toLocaleString()
+    : "";
+  $("#history").textContent =
+    "Load archive (" +
+    (state.archived || 0) +
+    (state.archived === 1 ? " transfer)" : " transfers)");
+  $("#history").hidden = !state.archived;
+  $("#past").replaceChildren();
+  cursor = "";
   const invitation = state.invitation;
   if (!invitation || invitation.claim || invitation.expires <= Date.now())
     $("#ticket").hidden = true;
@@ -226,6 +390,16 @@ async function render() {
   }
   $("#sealed").replaceChildren();
   for (const r of state.sealed || []) {
+    const commits = (state.commits || []).filter((c) => c.data.ref === r.ref);
+    if (commits.length > 1 || commits.some((c) => c.key === device.key)) {
+      $("#sealed").append(
+        node(
+          "p",
+          r.ref + " · Count sealed · Both devices must sync to reveal.",
+        ),
+      );
+      continue;
+    }
     const row = node("p", r.ref + " · " + r.site + " · Count sealed ");
     const button = node(
       "button",
@@ -279,6 +453,37 @@ async function render() {
       button.onclick = () => run(() => update({ type: "dismiss", id: r.id }));
       box.append(button);
     }
+    if (owner && p.deadline) {
+      box.append(
+        node(
+          "p",
+          "Supervisor option after " + new Date(p.deadline).toLocaleString(),
+        ),
+      );
+      if (Date.now() >= p.deadline) {
+        const button = node("button", "Record supervisor decision");
+        button.onclick = () =>
+          run(async () => {
+            const reason = window
+              .prompt(
+                "Reason for accepting this count without all signatures (48 characters max)",
+              )
+              ?.trim();
+            if (reason)
+              await update({
+                type: "decide",
+                id: r.id,
+                reason,
+                signature: await sign(device, "decision", [
+                  room,
+                  p.signature,
+                  reason,
+                ]),
+              });
+          });
+        box.append(button);
+      }
+    }
     $("#proposals").append(box);
   }
   $("#approve").hidden = !owner;
@@ -290,6 +495,16 @@ async function render() {
     " in cloud · " +
     queue.length +
     " queued on device · 500 maximum";
+  $("#health").textContent =
+    (lastSync
+      ? "Last successful sync " + lastSync
+      : "Sync to check the latest records") +
+    (queue.length
+      ? " · Keep this browser and back up " + queue.length + " pending reports."
+      : "") +
+    (state.used >= 400
+      ? " · Active ledger nearing capacity. Archive completed transfers."
+      : "");
   const items = $("#items");
   items.replaceChildren();
   if (!rows.length && !state.sealed?.length)
@@ -299,7 +514,20 @@ async function render() {
   for (const c of list.slice(0, limit)) {
     const box = node("section", "");
     box.className = "case";
-    box.append(node("h3", c.ref + " · " + c.status));
+    const d = state.decisions?.find((x) => x.report.ref === c.ref);
+    box.append(
+      node("h3", c.ref + " · " + (d ? "Supervisor decision" : c.status)),
+    );
+    if (d)
+      box.append(
+        node(
+          "p",
+          d.report.count +
+            " cartons · " +
+            d.decision.reason +
+            " · Missing participant agreement",
+        ),
+      );
     if (c.closure)
       box.append(
         node(
@@ -336,6 +564,13 @@ async function render() {
         entry.report.count +
         " ",
     );
+    if (entry.staged) {
+      row.append(
+        node("span", " · Sealed. Sync the other device, then sync here."),
+      );
+      items.append(row);
+      continue;
+    }
     const button = node("button", "Withdraw queued copy");
     button.onclick = () =>
       run(async () => {
@@ -379,6 +614,21 @@ async function render() {
             );
         });
       line.append(button);
+      if (state.deputy !== m.key) {
+        const delegate = node("button", "Designate backup");
+        delegate.onclick = () =>
+          run(async () => {
+            if (
+              window.confirm(
+                "Allow " +
+                  m.name +
+                  " to take ownership after a 24-hour hold? Only choose a trusted administrator.",
+              )
+            )
+              await update({ type: "delegate", key: m.key });
+          });
+        line.append(delegate);
+      }
     }
     members.append(line);
   }
@@ -441,7 +691,11 @@ form("#count", async (v) => {
   };
   await navigator.locks.request("relay-team-" + room, async () => {
     const queue = await pending();
-    if ((state.used ?? state.entries.length) + queue.length >= 500)
+    if (
+      (state.used ?? state.entries.length) +
+        queue.filter((e) => !e.staged).length >=
+      500
+    )
       throw Error("Ledger full. Export and start a new ledger.");
     const known = merge(
       state.entries.map((e) => e.report),
@@ -468,7 +722,8 @@ form("#count", async (v) => {
       row.note = v.note.trim();
       row.covers = known.filter((r) => r.ref === row.ref).map((r) => r.id);
     }
-    const entry = await attest(device, room, row);
+    let entry = await attest(device, room, row);
+    if (row.role !== "recount") entry = await seal(device, room, entry);
     await put("queue-" + room, [...queue, entry]);
   });
   $("#count").reset();
@@ -564,10 +819,33 @@ $("#leave").onclick = () =>
     msg("Disconnected.");
   });
 async function exportCopy() {
+  const history = [];
+  let after = "";
+  while (history.length < (state.archived || 0)) {
+    const page = await call(room, {
+      type: "history",
+      after,
+      version: state.version,
+    });
+    if (!page.history.length)
+      throw Error("Incomplete archive. Sync again before exporting.");
+    history.push(...page.history);
+    after = history.at(-1).entries[0].report.ref;
+  }
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify({ room, ...state, pending: await pending() })], {
-      type: "application/json",
-    }),
+    new Blob(
+      [
+        JSON.stringify({
+          room,
+          ...state,
+          history,
+          pendingCount: (await pending()).length,
+        }),
+      ],
+      {
+        type: "application/json",
+      },
+    ),
   );
   const a = document.createElement("a");
   a.href = url;
@@ -603,6 +881,87 @@ $("#nextLedger").onclick = () =>
     msg("New ledger ready. Save a recovery file and invite your team.");
   });
 
+let cursor = "";
+$("#history").onclick = () =>
+  run(async () => {
+    const { history } = await call(room, { type: "history", after: cursor });
+    for (const record of history) {
+      const c = cases(record.entries.map((e) => e.report))[0];
+      cursor = c.ref;
+      $("#past").append(
+        node(
+          "p",
+          c.ref +
+            " · " +
+            (record.decision
+              ? "Supervisor decision " +
+                record.decision.report.count +
+                " · " +
+                record.decision.decision.reason
+              : c.status) +
+            " · " +
+            c.items
+              .map((r) => r.actor + " " + r.role + " " + r.count)
+              .join(" / "),
+        ),
+      );
+    }
+    $("#history").hidden = history.length < 10;
+  });
+$("#archive").onclick = () =>
+  run(async () => {
+    if (
+      window.confirm("Move up to 50 finished transfers to read-only history?")
+    )
+      await update({ type: "archive" });
+  });
+form("#vault", async ({ password, file }) => {
+  const entries = await pending();
+  if (!file?.size) {
+    if (!entries.length) throw Error("No pending reports to back up.");
+    const encrypted = await encryptQueue(room, entries, password);
+    const a = node("a", "");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(encrypted)], { type: "application/json" }),
+    );
+    a.download = "relay-queue.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    msg("Store the backup separately from the passphrase and device.");
+  } else {
+    if (file.size > 5000000) throw Error("Backup too large.");
+    const restored = await decryptQueue(
+      room,
+      JSON.parse(await file.text()),
+      password,
+    );
+    if (
+      restored.some(
+        (e) =>
+          e.key !== device.key &&
+          (me().role !== "owner" ||
+            e.report.role === "recount" ||
+            !state.members.some((m) => m.active && m.key === e.key)),
+      )
+    )
+      throw Error(
+        "Restore as original signer or owner for active members only.",
+      );
+    await navigator.locks.request("relay-team-" + room, async () => {
+      const current = await pending();
+      const ids = new Set(
+        [...state.entries, ...current].map((e) => e.report.id),
+      );
+      const fresh = restored
+        .filter((e) => !ids.has(e.report.id))
+        .map((e) => ({ ...e, staged: false }));
+      await put("queue-" + room, [...current, ...fresh]);
+    });
+    await render();
+    msg("Backup verified. Review the pending reports, then sync.");
+  }
+  $("#vault").reset();
+});
 window.addEventListener("online", () => run(sync));
 run(boot);
 if ("serviceWorker" in navigator)
